@@ -1,0 +1,208 @@
+version: '3'
+
+vars:
+  DB_URL: '{{.DB_URL | default "postgres://postgres:password@localhost:5432/boilerplate?sslmode=disable"}}'
+  ATLAS_ENV: '{{.ATLAS_ENV | default "local"}}'
+
+tasks:
+  help:
+    desc: print this help message
+    cmds:
+    - task --list-all
+    silent: true
+
+  confirm:
+    desc: confirmation prompt
+    cmds:
+    - |
+      echo -n 'Are you sure? [y/N] ' && read ans && [ ${ans:-N} = y ]
+    silent: true
+    internal: true
+
+  run:
+    desc: run the cmd/go-boilerplate application
+    cmds:
+    - go run ./cmd/go-boilerplate
+
+  # ============================================================================
+  # Atlas Database Migration Commands
+  # ============================================================================
+
+  db:apply:
+    desc: apply schema changes to the database (recommended for development)
+    summary: |
+      Synchronizes the database schema with the schema/ directory.
+      This is the recommended approach for local development.
+      
+      Usage:
+        task db:apply
+        task db:apply -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - atlas schema apply -u "{{.DB_URL}}" --to "file://internal/database/schema/" --dev-url "docker://postgres/15/dev"
+
+  db:inspect:
+    desc: inspect the current database schema
+    summary: |
+      Shows the current state of the database schema.
+      
+      Usage:
+        task db:inspect
+        task db:inspect -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - atlas schema inspect -u "{{.DB_URL}}"
+
+  db:diff:
+    desc: show difference between schema and database
+    summary: |
+      Compares the schema/ directory with the actual database.
+      
+      Usage:
+        task db:diff
+        task db:diff -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - atlas schema diff --from "file://internal/database/schema/" --to "{{.DB_URL}}" --dev-url "docker://postgres/15/dev"
+
+  db:clean:
+    desc: drop all resources managed by the schema
+    summary: |
+      WARNING: This will drop all tables and resources!
+      
+      Usage:
+        task db:clean
+        task db:clean -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - task: confirm
+    - atlas schema clean -u "{{.DB_URL}}" --dev-url "docker://postgres/15/dev" --to "file://internal/database/schema/"
+
+  # ============================================================================
+  # Versioned Migration Commands (for production)
+  # ============================================================================
+
+  migrations:diff:
+    desc: generate a new migration file from schema changes
+    summary: |
+      Compares the current schema with the previous migration state and generates
+      a new migration file with the differences.
+      
+      Usage:
+        task migrations:diff -- NAME="add_products_table"
+        task migrations:diff -- NAME="add_user_roles"
+    cmds:
+    - |
+      if [ -z "{{.NAME}}" ]; then
+        echo "Error: NAME is required"
+        echo "Usage: task migrations:diff -- NAME=\"add_products_table\""
+        exit 1
+      fi
+    - atlas migrate diff {{.NAME}} --dir "file://internal/database/migrations" --to "file://internal/database/schema" --dev-url "docker://postgres/15/dev"
+
+  migrations:apply:
+    desc: apply pending migrations to the database
+    summary: |
+      Applies all pending migration files to the database.
+      This is the recommended approach for production deployments.
+      
+      Usage:
+        task migrations:apply
+        task migrations:apply -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - atlas migrate apply --dir "file://internal/database/migrations" -u "{{.DB_URL}}"
+
+  migrations:status:
+    desc: show migration status
+    summary: |
+      Shows which migrations have been applied and which are pending.
+      
+      Usage:
+        task migrations:status
+        task migrations:status -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - atlas migrate status --dir "file://internal/database/migrations" -u "{{.DB_URL}}"
+
+  migrations:new:
+    desc: create a new empty migration file
+    summary: |
+      Creates a new empty migration file for manual editing.
+      
+      Usage:
+        task migrations:new -- NAME="add_indexes"
+        task migrations:new -- NAME="seed_initial_data"
+    cmds:
+    - |
+      if [ -z "{{.NAME}}" ]; then
+        echo "Error: NAME is required"
+        echo "Usage: task migrations:new -- NAME=\"add_indexes\""
+        exit 1
+      fi
+    - atlas migrate new {{.NAME}} --dir "file://internal/database/migrations"
+
+  migrations:lint:
+    desc: lint migration files
+    summary: |
+      Checks migration files for potential issues.
+      
+      Usage:
+        task migrations:lint
+    cmds:
+    - atlas migrate lint --dir "file://internal/database/migrations" --dev-url "docker://postgres/15/dev"
+
+  migrations:hash:
+    desc: update the migration directory hash file
+    summary: |
+      Updates the atlas.sum file to reflect the current state of migrations.
+      
+      Usage:
+        task migrations:hash
+    cmds:
+    - atlas migrate hash --dir "file://internal/database/migrations"
+
+  migrations:down:
+    desc: revert last applied migration (use with caution)
+    summary: |
+      WARNING: This will revert the last migration! Use with caution in production.
+      
+      Usage:
+        task migrations:down
+        task migrations:down -- DB_URL="postgres://user:pass@localhost:5432/db"
+    cmds:
+    - task: confirm
+    - atlas migrate down --dir "file://internal/database/migrations" -u "{{.DB_URL}}" --amount 1
+
+  # ============================================================================
+  # SQLC and Code Generation
+  # ============================================================================
+
+  sqlc:generate:
+    desc: generate type-safe Go code from SQL queries
+    cmds:
+    - sqlc generate
+
+  # ============================================================================
+  # Code Quality
+  # ============================================================================
+
+  tidy:
+    desc: format all .go files, and tidy and vendor module dependencies
+    cmds:
+    - echo 'Formatting .go files...'
+    - go fmt ./...
+    - echo 'Tidying module dependencies...'
+    - go mod tidy
+    - echo 'Verifying dependencies...'
+    - go mod verify
+
+  # ============================================================================
+  # Testing
+  # ============================================================================
+
+  test:
+    desc: run all tests
+    cmds:
+    - go test -v ./...
+
+  test:coverage:
+    desc: run tests with coverage
+    cmds:
+    - go test -v -coverprofile=coverage.out ./...
+    - go tool cover -html=coverage.out -o coverage.html
+    - echo 'Coverage report generated: coverage.html'
