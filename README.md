@@ -43,34 +43,19 @@ git clone https://github.com/sriniously/go-boilerplate.git
 cd go-boilerplate
 ```
 
-2. Install dependencies:
+2. Run the automated setup:
 ```bash
-# Install frontend dependencies
-bun install
-
-# Install backend dependencies
-cd apps/backend
-go mod download
+bun setup
 ```
+This interactive script will:
+- Rename the project and Go module to your choice
+- Update environment variable prefixes
+- Create your `.env` file
+- Start PostgreSQL and Redis via Docker
+- Install all dependencies
+- Apply the initial database schema
 
-3. Set up environment variables:
-```bash
-cp apps/backend/.env.sample apps/backend/.env
-# Edit apps/backend/.env with your configuration
-```
-
-4. Start PostgreSQL and Redis.
-
-5. Apply database schema:
-```bash
-cd apps/backend
-
-# Option 1: Declarative (recommended for development)
-task db:apply -- DB_URL="postgres://postgres:password@localhost:5432/boilerplate?sslmode=disable"
-
-# Option 2: Versioned migrations (recommended for production)
-task migrations:apply -- DB_URL="postgres://postgres:password@localhost:5432/boilerplate?sslmode=disable"
-```
+3. Start the development server:
 
 See [ATLAS_MIGRATION_GUIDE.md](apps/backend/ATLAS_MIGRATION_GUIDE.md) for detailed migration instructions.
 
